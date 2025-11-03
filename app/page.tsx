@@ -12,10 +12,66 @@ export default function Home() {
   const [edad, setEdad] = useState('')
   const [prueba, setPrueba] = useState(false)
   const [mensaje, setMensaje] = useState('')
+  const [realtimeActive, setRealtimeActive] = useState(false)
 
   // Cargar datos al iniciar
   useEffect(() => {
     cargarDatos()
+  }, [])
+
+  // Configurar Supabase Realtime - Actualizaciones en tiempo real
+  useEffect(() => {
+    console.log('🔄 Configurando Supabase Realtime...')
+    
+    // Suscribirse a cambios en la tabla 'prueba'
+    const channel = supabase
+      .channel('db-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*', // Escuchar INSERT, UPDATE, DELETE
+          schema: 'public',
+          table: 'prueba'
+        },
+        (payload) => {
+          console.log('🔔 Cambio detectado:', payload)
+          
+          if (payload.eventType === 'INSERT') {
+            // Nuevo registro agregado
+            console.log('➕ Nuevo registro:', payload.new)
+            setDatos(prev => [...prev, payload.new as Prueba].sort((a, b) => a.id - b.id))
+            setMensaje('✨ Nuevo registro agregado')
+            setTimeout(() => setMensaje(''), 3000)
+          } else if (payload.eventType === 'UPDATE') {
+            // Registro actualizado
+            console.log('✏️ Registro actualizado:', payload.new)
+            setDatos(prev => prev.map(item => 
+              item.id === (payload.new as Prueba).id ? payload.new as Prueba : item
+            ))
+            setMensaje('🔄 Registro actualizado')
+            setTimeout(() => setMensaje(''), 3000)
+          } else if (payload.eventType === 'DELETE') {
+            // Registro eliminado
+            console.log('🗑️ Registro eliminado:', payload.old)
+            setDatos(prev => prev.filter(item => item.id !== (payload.old as Prueba).id))
+            setMensaje('🗑️ Registro eliminado')
+            setTimeout(() => setMensaje(''), 3000)
+          }
+        }
+      )
+      .subscribe((status) => {
+        console.log('📡 Estado de Realtime:', status)
+        setRealtimeActive(status === 'SUBSCRIBED')
+        if (status === 'SUBSCRIBED') {
+          console.log('✅ Realtime conectado - Los cambios se mostrarán instantáneamente')
+        }
+      })
+
+    // Cleanup: Desuscribirse al desmontar
+    return () => {
+      console.log('👋 Desconectando Realtime...')
+      supabase.removeChannel(channel)
+    }
   }, [])
 
   const cargarDatos = async () => {
@@ -91,6 +147,36 @@ export default function Home() {
     <div className={styles.page}>
       <main className={styles.main}>
         <h1 style={{ marginBottom: '2rem', color: '#000' }}>Base de Datos FLDB - Tabla Prueba</h1>
+
+        {/* Indicador de Realtime */}
+        <div style={{
+          background: realtimeActive ? '#d1fae5' : '#fee2e2',
+          padding: '0.75rem 1rem',
+          borderRadius: '8px',
+          marginBottom: '1rem',
+          border: `2px solid ${realtimeActive ? '#10b981' : '#ef4444'}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '0.5rem',
+          maxWidth: '600px',
+          width: '100%'
+        }}>
+          <span style={{ 
+            width: '12px', 
+            height: '12px', 
+            borderRadius: '50%', 
+            background: realtimeActive ? '#10b981' : '#ef4444',
+            animation: realtimeActive ? 'pulse 2s infinite' : 'none'
+          }} />
+          <span style={{ 
+            color: realtimeActive ? '#065f46' : '#991b1b', 
+            fontWeight: 'bold',
+            fontSize: '0.875rem'
+          }}>
+            {realtimeActive ? '🔥 Actualización en TIEMPO REAL activa' : '⏳ Conectando tiempo real...'}
+          </span>
+        </div>
 
         {/* Formulario para agregar datos */}
         <div style={{ 
